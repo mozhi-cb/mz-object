@@ -1,0 +1,18 @@
+import mz_object
+
+let user = {name: "Ada", addr: {city: "London", zip: "X1"}}
+echo(mz_object.get_path(user, "addr.city"))
+echo(mz_object.has_path(user, "addr.zip"))
+let with_country = mz_object.set_path(user, "addr.country", "UK")
+echo(with_country.addr.country)
+let merged = mz_object.merge(user, {age: 36})
+echo(merged.age)
+echo(mz_object.pick(user, ["name"]))
+echo(mz_object.omit(user, ["addr"]))
+echo(mz_object.invert({a: "1", b: "2"}))
+echo(mz_object.to_pairs({x: 1, y: 2}))
+echo(mz_object.from_pairs([["k", "v"]]))
+echo(mz_object.defaults({name: "Ada"}, {name: "?", age: 0}).age)
+echo(mz_object.clone_map(user).addr.city)
+let dbl = fn(x) { return x * 2 }
+echo(mz_object.map_values({a: 1, b: 2}, dbl))

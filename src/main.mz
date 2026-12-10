@@ -1,0 +1,278 @@
+# mz_object — map/object path, merge and transform utilities for Mozhi.
+#
+# Conventions:
+# - Every public function validates its arguments first and returns
+#   { ok: false, error: "<fn>: <message>" } on invalid input.
+# - All helper logic is inlined or uses recursive self-calls (no private
+#   helpers), and callees are defined above their callers.
+
+pub fn pick(obj, keys_arr) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "pick: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(keys_arr) != "array" {
+        return { ok: false, error: "pick: expected keys to be an array, got " + typeof(keys_arr) }
+    }
+    let out = {}
+    for k in keys_arr {
+        if typeof(k) != "string" {
+            return { ok: false, error: "pick: keys must be strings, got " + typeof(k) }
+        }
+        if obj.has(k) {
+            out[k] = obj[k]
+        }
+    }
+    return out
+}
+
+pub fn omit(obj, keys_arr) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "omit: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(keys_arr) != "array" {
+        return { ok: false, error: "omit: expected keys to be an array, got " + typeof(keys_arr) }
+    }
+    let out = {}
+    for k in obj {
+        out[k] = obj[k]
+    }
+    for k in keys_arr {
+        if typeof(k) != "string" {
+            return { ok: false, error: "omit: keys must be strings, got " + typeof(k) }
+        }
+        if out.has(k) {
+            out.delete(k)
+        }
+    }
+    return out
+}
+
+pub fn merge(a, b) {
+    if typeof(a) != "map" {
+        return { ok: false, error: "merge: expected a to be a map, got " + typeof(a) }
+    }
+    if typeof(b) != "map" {
+        return { ok: false, error: "merge: expected b to be a map, got " + typeof(b) }
+    }
+    let out = {}
+    for k in a {
+        out[k] = a[k]
+    }
+    for k in b {
+        if typeof(out[k]) == "map" and typeof(b[k]) == "map" {
+            out[k] = merge(out[k], b[k])
+        } else {
+            out[k] = b[k]
+        }
+    }
+    return out
+}
+
+pub fn invert(map) {
+    if typeof(map) != "map" {
+        return { ok: false, error: "invert: expected a map, got " + typeof(map) }
+    }
+    let out = {}
+    for k in map {
+        let v = map[k]
+        if typeof(v) != "string" {
+            return { ok: false, error: "invert: value at key '" + k + "' must be a string to become a key, got " + typeof(v) }
+        }
+        out[v] = k
+    }
+    return out
+}
+
+pub fn defaults(obj, defaults_map) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "defaults: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(defaults_map) != "map" {
+        return { ok: false, error: "defaults: expected defaults_map to be a map, got " + typeof(defaults_map) }
+    }
+    let out = {}
+    for k in defaults_map {
+        out[k] = defaults_map[k]
+    }
+    for k in obj {
+        out[k] = obj[k]
+    }
+    return out
+}
+
+pub fn get_path(obj, path) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "get_path: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(path) != "string" {
+        return { ok: false, error: "get_path: expected path to be a string, got " + typeof(path) }
+    }
+    let parts = path.split(".")
+    if parts.len() == 0 {
+        return { ok: false, error: "get_path: path must not be empty" }
+    }
+    for p in parts {
+        if p.len() == 0 {
+            return { ok: false, error: "get_path: path '" + path + "' contains an empty segment" }
+        }
+    }
+    let cur = obj
+    let prev = ""
+    for p in parts {
+        if typeof(cur) != "map" {
+            return { ok: false, error: "get_path: value at '" + prev + "' in path '" + path + "' is not a map" }
+        }
+        if not cur.has(p) {
+            return { ok: false, error: "get_path: key '" + p + "' not found in path '" + path + "'" }
+        }
+        prev = p
+        cur = cur[p]
+    }
+    return cur
+}
+
+pub fn has_path(obj, path) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "has_path: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(path) != "string" {
+        return { ok: false, error: "has_path: expected path to be a string, got " + typeof(path) }
+    }
+    let parts = path.split(".")
+    if parts.len() == 0 {
+        return { ok: false, error: "has_path: path must not be empty" }
+    }
+    for p in parts {
+        if p.len() == 0 {
+            return { ok: false, error: "has_path: path '" + path + "' contains an empty segment" }
+        }
+    }
+    let cur = obj
+    for p in parts {
+        if typeof(cur) != "map" {
+            return false
+        }
+        if not cur.has(p) {
+            return false
+        }
+        cur = cur[p]
+    }
+    return true
+}
+
+pub fn set_path(obj, path, v) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "set_path: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(path) != "string" {
+        return { ok: false, error: "set_path: expected path to be a string, got " + typeof(path) }
+    }
+    let parts = path.split(".")
+    if parts.len() == 0 {
+        return { ok: false, error: "set_path: path must not be empty" }
+    }
+    for p in parts {
+        if p.len() == 0 {
+            return { ok: false, error: "set_path: path '" + path + "' contains an empty segment" }
+        }
+    }
+    if parts.len() == 1 {
+        let leaf = {}
+        for k in obj {
+            leaf[k] = obj[k]
+        }
+        leaf[parts[0]] = v
+        return leaf
+    }
+    let rest = ""
+    let i = 1
+    while i < parts.len() {
+        if i > 1 {
+            rest = rest + "."
+        }
+        rest = rest + parts[i]
+        i = i + 1
+    }
+    let sub = obj[parts[0]]
+    if typeof(sub) != "map" {
+        sub = {}
+    }
+    let newsub = set_path(sub, rest, v)
+    let out = {}
+    for k in obj {
+        out[k] = obj[k]
+    }
+    out[parts[0]] = newsub
+    return out
+}
+
+pub fn to_pairs(map) {
+    if typeof(map) != "map" {
+        return { ok: false, error: "to_pairs: expected a map, got " + typeof(map) }
+    }
+    let out = []
+    for k in map {
+        out.push([k, map[k]])
+    }
+    return out
+}
+
+pub fn clone_map(obj) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "clone_map: expected a map, got " + typeof(obj) }
+    }
+    let out = {}
+    for k in obj {
+        let v = obj[k]
+        if typeof(v) == "map" {
+            out[k] = clone_map(v)
+        } else if typeof(v) == "array" {
+            let copy = []
+            for item in v {
+                if typeof(item) == "map" {
+                    copy.push(clone_map(item))
+                } else {
+                    copy.push(item)
+                }
+            }
+            out[k] = copy
+        } else {
+            out[k] = v
+        }
+    }
+    return out
+}
+
+pub fn from_pairs(arr) {
+    if typeof(arr) != "array" {
+        return { ok: false, error: "from_pairs: expected an array, got " + typeof(arr) }
+    }
+    let out = {}
+    for pair in arr {
+        if typeof(pair) != "array" {
+            return { ok: false, error: "from_pairs: each pair must be an array, got " + typeof(pair) }
+        }
+        if pair.len() != 2 {
+            return { ok: false, error: "from_pairs: each pair must have exactly 2 elements, got " + string(pair.len()) }
+        }
+        if typeof(pair[0]) != "string" {
+            return { ok: false, error: "from_pairs: pair keys must be strings, got " + typeof(pair[0]) }
+        }
+        out[pair[0]] = pair[1]
+    }
+    return out
+}
+
+pub fn map_values(obj, f) {
+    if typeof(obj) != "map" {
+        return { ok: false, error: "map_values: expected obj to be a map, got " + typeof(obj) }
+    }
+    if typeof(f) != "function" {
+        return { ok: false, error: "map_values: expected f to be a function, got " + typeof(f) }
+    }
+    let out = {}
+    for k in obj {
+        out[k] = f(obj[k])
+    }
+    return out
+}

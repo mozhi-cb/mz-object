@@ -1,0 +1,10 @@
+[package]
+name = "mz_object"
+version = "1.0.0"
+description = "Map/object path, merge and transform utilities for Mozhi"
+authors = ["mozhi-cb"]
+license = "MIT"
+main = "src/main.mz"
+type = "library"
+
+[dependencies]

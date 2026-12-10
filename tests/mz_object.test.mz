@@ -1,0 +1,101 @@
+import mz_object
+
+# get_path
+let doc = {a: {b: {c: 42}}, list: [1, 2]}
+assert_eq(mz_object.get_path(doc, "a.b.c"), 42, "get_path resolves nested keys")
+assert_eq(string(mz_object.get_path(doc, "list")), string([1, 2]), "get_path returns arrays at the path")
+assert_eq(mz_object.get_path(doc, "a.x").ok, false, "get_path errors on a missing key")
+assert_eq(mz_object.get_path(doc, "a..c").ok, false, "get_path rejects an empty segment")
+assert_eq(mz_object.get_path(doc, "").ok, false, "get_path rejects an empty path")
+assert_eq(mz_object.get_path(1, "a").ok, false, "get_path rejects a non-map")
+assert_eq(mz_object.get_path(doc, 5).ok, false, "get_path rejects a non-string path")
+
+# set_path
+let base = {a: {b: 1}}
+let updated = mz_object.set_path(base, "a.c", 5)
+assert_eq(updated.a.c, 5, "set_path sets a nested key")
+assert_eq(updated.a.b, 1, "set_path preserves sibling keys")
+assert_null(base.a.c, "set_path does not mutate the original map")
+let created = mz_object.set_path({}, "x.y.z", 1)
+assert_eq(created.x.y.z, 1, "set_path creates intermediate maps")
+assert_eq(base.len(), 1, "set_path leaves the original map size unchanged")
+let replaced = mz_object.set_path({a: 5}, "a.b", 1)
+assert_eq(replaced.a.b, 1, "set_path replaces non-map intermediates")
+assert_eq(mz_object.set_path({}, "a", 5).a, 5, "set_path sets a top-level key")
+assert_eq(mz_object.set_path({}, 5, 1).ok, false, "set_path rejects a non-string path")
+assert_eq(mz_object.set_path("x", "a", 1).ok, false, "set_path rejects a non-map")
+
+# has_path
+assert_eq(mz_object.has_path(doc, "a.b"), true, "has_path is true for an existing path")
+assert_eq(mz_object.has_path(doc, "a.z"), false, "has_path is false for a missing key")
+assert_eq(mz_object.has_path({a: 1}, "a.b"), false, "has_path is false through scalars")
+assert_eq(mz_object.has_path(doc, 3).ok, false, "has_path rejects a non-string path")
+assert_eq(mz_object.has_path([], "a").ok, false, "has_path rejects a non-map")
+
+# merge
+let m1 = mz_object.merge({a: 1, b: 2}, {c: 3})
+assert_eq(string(m1), string({a: 1, b: 2, c: 3}), "merge copies a then adds b's keys")
+let m2 = mz_object.merge({a: 1}, {a: 2})
+assert_eq(m2.a, 2, "merge lets b win for scalars")
+let m3 = mz_object.merge({a: {x: 1, y: 2}}, {a: {y: 9, z: 3}})
+assert_eq(m3.a.x, 1, "merge keeps a-side nested keys")
+assert_eq(m3.a.y, 9, "merge lets b win for nested keys")
+assert_eq(m3.a.z, 3, "merge adds new nested keys")
+let m4 = mz_object.merge({a: [1, 2]}, {a: [3]})
+assert_eq(string(m4.a), string([3]), "merge replaces arrays instead of merging")
+assert_eq(mz_object.merge(1, {}).ok, false, "merge rejects a non-map first argument")
+assert_eq(mz_object.merge({}, "x").ok, false, "merge rejects a non-map second argument")
+
+# pick / omit
+assert_eq(string(mz_object.pick({a: 1, b: 2, c: 3}, ["c", "a"])), string({c: 3, a: 1}), "pick keeps requested keys in order")
+assert_eq(string(mz_object.pick({a: 1}, ["z"])), string({}), "pick skips missing keys")
+assert_eq(mz_object.pick(1, ["a"]).ok, false, "pick rejects a non-map")
+assert_eq(string(mz_object.omit({a: 1, b: 2, c: 3}, ["b"])), string({a: 1, c: 3}), "omit removes requested keys")
+assert_eq(string(mz_object.omit({a: 1}, ["z"])), string({a: 1}), "omit ignores missing keys")
+assert_eq(mz_object.omit({a: 1}, [2]).ok, false, "omit rejects non-string keys")
+
+# invert
+let inv = mz_object.invert({a: "1", b: "2"})
+let inv_exp = {}
+inv_exp["1"] = "a"
+inv_exp["2"] = "b"
+assert_eq(string(inv), string(inv_exp), "invert swaps keys and values")
+assert_eq(mz_object.invert({a: 1}).ok, false, "invert rejects non-string values")
+assert_eq(mz_object.invert([]).ok, false, "invert rejects a non-map")
+
+# to_pairs / from_pairs
+assert_eq(string(mz_object.to_pairs({a: 1, b: "x"})), string([["a", 1], ["b", "x"]]), "to_pairs builds key-value pairs")
+assert_eq(string(mz_object.to_pairs({})), string([]), "to_pairs of an empty map is empty")
+assert_eq(mz_object.to_pairs("x").ok, false, "to_pairs rejects a non-map")
+assert_eq(string(mz_object.from_pairs([["a", 1], ["b", 2]])), string({a: 1, b: 2}), "from_pairs builds a map")
+assert_eq(mz_object.from_pairs([["a"]]).ok, false, "from_pairs rejects pairs with one element")
+assert_eq(mz_object.from_pairs([[1, "a"]]).ok, false, "from_pairs rejects non-string keys")
+assert_eq(mz_object.from_pairs("x").ok, false, "from_pairs rejects a non-array")
+
+# defaults
+let d = mz_object.defaults({name: "Ada"}, {name: "?", age: 0})
+assert_eq(d.name, "Ada", "defaults keeps existing values")
+assert_eq(d.age, 0, "defaults fills missing values")
+assert_eq(d.len(), 2, "defaults returns the combined key set")
+assert_eq(string(mz_object.defaults({}, {a: 1})), string({a: 1}), "defaults of an empty object is the defaults map")
+assert_eq(mz_object.defaults(1, {}).ok, false, "defaults rejects a non-map")
+
+# clone_map
+let orig = {a: 1, b: {c: 2}, d: [3, 4]}
+let cp = mz_object.clone_map(orig)
+assert_eq(string(cp), string(orig), "clone_map copies the structure")
+assert(cp != orig, "clone_map returns a new map, not an alias")
+orig.b.c = 99
+assert_eq(cp.b.c, 2, "clone_map nested maps are independent of later mutations")
+assert_eq(orig.b.c, 99, "the mutation is visible in the original")
+orig.b.c = 2
+assert_eq(mz_object.clone_map(1).ok, false, "clone_map rejects a non-map")
+
+# map_values
+let dbl = fn(x) { return x * 2 }
+assert_eq(string(mz_object.map_values({a: 1, b: 2}, dbl)), string({a: 2, b: 4}), "map_values applies f to each value")
+assert_eq(string(mz_object.map_values({}, dbl)), string({}), "map_values of an empty map is empty")
+assert_eq(mz_object.map_values({a: 1}, 5).ok, false, "map_values rejects a non-function f")
+assert_eq(mz_object.map_values(1, dbl).ok, false, "map_values rejects a non-map")
+
+echo("mz_object: all tests passed")
